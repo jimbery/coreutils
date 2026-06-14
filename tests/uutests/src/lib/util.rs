@@ -2175,6 +2175,20 @@ impl CapturedOutput {
         buffer
     }
 
+    /// Return all captured output, so far.
+    ///
+    /// Subsequent calls to any of the other output methods will operate on the subsequent output.
+    fn output_all_bytes_peek(&mut self) -> Vec<u8> {
+        let mut buffer = Vec::<u8>::new();
+        let mut file = self.output.reopen().unwrap();
+
+        file.read_to_end(&mut buffer).unwrap();
+
+        // no `self.current_file = file;` — leave the consuming cursor untouched
+
+        buffer
+    }
+
     /// Return the exact amount of bytes.
     ///
     /// Subsequent calls to any of the other output methods will operate on the subsequent output.
@@ -2431,6 +2445,29 @@ impl UChild {
         Ok(())
     }
 
+    pub fn try_wait_until_stdout_contains(&mut self, s: &str, timeout: Duration) -> Result<()> {
+        let start = Instant::now();
+
+        loop {
+            let actual = self.stdout_all_peak();
+            if actual.contains(s) {
+                return Ok(());
+            }
+            if start.elapsed() >= timeout {
+                return Err(io::Error::other(format!(
+                    "wait_until_stdout_contains: Timeout of '{}s' reached, expected {s}, got {actual}",
+                    timeout.as_secs_f64()
+                )));
+            }
+            self.delay(10);
+        }
+    }
+
+    pub fn wait_until_stdout_contains(&mut self, s: &str, timeout: Duration) -> &mut Self {
+        self.try_wait_until_stdout_contains(s, timeout).unwrap();
+        self
+    }
+
     /// Terminate the child process unconditionally and wait for the termination.
     ///
     /// Ignores any errors happening during [`Child::kill`] (i.e. child process already exited) but
@@ -2635,6 +2672,10 @@ impl UChild {
         String::from_utf8(self.stdout_all_bytes()).unwrap()
     }
 
+    pub fn stdout_all_peak(&mut self) -> String {
+        String::from_utf8(self.stdout_all_bytes_peek()).unwrap()
+    }
+
     /// Read, consume and return the output as bytes from [`Child`]'s stdout.
     ///
     /// Each subsequent call to any of the functions below will operate on the subsequent output of
@@ -2668,6 +2709,24 @@ impl UChild {
     pub fn stdout_all_bytes(&mut self) -> Vec<u8> {
         match self.captured_stdout.as_mut() {
             Some(output) => output.output_all_bytes(),
+            None => {
+                panic!("Usage error: This method cannot be used if the output wasn't captured.")
+            }
+        }
+    }
+
+    /// Read and return all output from start of the child process until now.
+    ///
+    /// Each subsequent call of any of the methods below will operate on the subsequent output of
+    /// the child process. This method will panic if the output wasn't captured (for example if
+    /// [`UCommand::set_stdout`] was used).
+    ///
+    /// * [`UChild::stdout`]
+    /// * [`UChild::stdout_bytes`]
+    /// * [`UChild::stdout_exact_bytes`]
+    pub fn stdout_all_bytes_peek(&mut self) -> Vec<u8> {
+        match self.captured_stdout.as_mut() {
+            Some(output) => output.output_all_bytes_peek(),
             None => {
                 panic!("Usage error: This method cannot be used if the output wasn't captured.")
             }

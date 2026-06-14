@@ -503,6 +503,8 @@ fn test_null_default() {
 #[test]
 #[cfg(not(target_os = "windows"))] // FIXME: test times out
 fn test_follow_single() {
+    use std::time::Duration;
+
     let (at, mut ucmd) = at_and_ucmd!();
 
     let mut child = ucmd.arg("-f").arg(FOOBAR_TXT).run_no_wait();
@@ -510,7 +512,7 @@ fn test_follow_single() {
     let expected_fixture = "foobar_single_default.expected";
 
     child
-        .make_assertion_with_delay(200)
+        .make_assertion_with_delay(1000)
         .is_alive()
         .with_current_output()
         .stdout_only_fixture(expected_fixture);
@@ -520,8 +522,9 @@ fn test_follow_single() {
     at.append(FOOBAR_TXT, expected);
 
     child
-        .make_assertion_with_delay(DEFAULT_SLEEP_INTERVAL_MILLIS)
+        .wait_until_stdout_contains(expected, Duration::from_millis(1000))
         .is_alive();
+
     child
         .kill()
         .make_assertion()
@@ -1537,7 +1540,7 @@ fn test_retry6() {
 
 #[test]
 #[cfg(all(
-    not(target_vendor = "apple"),
+    // not(target_vendor = "apple"),
     not(target_os = "windows"),
     not(target_os = "android"),
     not(target_os = "freebsd"),
@@ -2417,7 +2420,7 @@ fn test_follow_name_move1() {
 
 #[test]
 #[cfg(all(
-    not(target_vendor = "apple"),
+    // not(target_vendor = "apple"),
     not(target_os = "windows"),
     not(target_os = "android"),
     not(target_os = "freebsd"),
